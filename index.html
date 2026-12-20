@@ -5,88 +5,143 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Heart rate</title>
 <style>
-  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-       background:#0b0b10;color:#eee;font-family:system-ui,sans-serif;text-align:center}
-  #bpm{font-size:30vmin;font-weight:800;line-height:1;color:#ff3b5c}
-  #unit{font-size:5vmin;opacity:.6;margin-bottom:4vmin}
-  #stats{font-size:4.5vmin;opacity:.85;margin:2vmin}
-  #msg{font-size:3.5vmin;opacity:.7;min-height:5vmin;padding:0 4vw}
-  button{font-size:5vmin;padding:2.5vmin 7vmin;border:0;border-radius:3vmin;background:#ff3b5c;color:#fff;margin-top:4vmin}
+  *{box-sizing:border-box}
+  body{margin:0;background:#0d0f14;color:#e8eaf0;font-family:system-ui,sans-serif;padding:2vmin}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:1.6vmin}
+  .card{background:#171a22;border-radius:1.8vmin;padding:1.8vmin 2.2vmin}
+  .card[hidden]{display:none}
+  .lbl{font-size:1.8vmin;text-transform:uppercase;letter-spacing:.1em;color:#8a90a2}
+  .big{font-size:5.5vmin;font-weight:700;margin-top:.5vmin}
+  .unit{font-size:2vmin;color:#8a90a2;font-weight:400}
+  #now{grid-row:span 2;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+  #bpm{font-size:15vmin;font-weight:800;color:#ff3b5c;line-height:1}
+  #heart{font-size:4vmin;color:#ff3b5c}
+  .beat{animation:b .25s}@keyframes b{50%{transform:scale(1.25)}}
+  #zone{margin-top:1vmin;padding:.5vmin 1.6vmin;border-radius:5vmin;font-size:2vmin;font-weight:600;background:#242836}
+  .wide{grid-column:span 3}
+  .full{grid-column:1/-1}
+  canvas{width:100%;display:block}
+  #msg{font-size:1.8vmin;color:#8a90a2;margin-top:1vmin}
+  button{font-size:2.4vmin;padding:1.4vmin 3vmin;border:0;border-radius:1.4vmin;background:#ff3b5c;color:#fff;font-weight:600}
+  button[hidden]{display:none}
   #test{background:#3b82f6}
-  #exp{display:flex;flex-direction:column;align-items:center;margin-top:3vmin}
-  #exp[hidden]{display:none}
-  #ball{width:12vmin;height:12vmin;border-radius:50%;background:#3b82f6;transform:scale(.6);transition:transform 4s ease-in-out}
-  #cue{font-size:6vmin;font-weight:700;margin-top:3vmin}
-  #delta{font-size:4.5vmin;margin:1vmin;color:#7dd3fc}
-  #chart{width:90vw;max-width:800px;height:auto;background:#15151d;border-radius:2vmin}
-  .beat{animation:b .25s}
-  @keyframes b{50%{transform:scale(1.06)}}
+  #exp{display:grid;grid-template-columns:auto 1fr;gap:3vmin;align-items:center}
+  #ballbox{width:22vmin;height:22vmin;display:flex;align-items:center;justify-content:center}
+  #ball{width:12vmin;height:12vmin;border-radius:50%;background:radial-gradient(#60a5fa,#1d4ed8);transform:scale(.6);transition:transform 4s ease-in-out;box-shadow:0 0 4vmin #3b82f688}
+  #cue{font-size:3.6vmin;font-weight:700}
+  #delta{font-size:2.4vmin;color:#7dd3fc;margin:.6vmin 0 1vmin}
+  .row{display:flex;gap:1.5vmin;justify-content:center;flex-wrap:wrap;margin-top:1.5vmin}
+  .res{display:flex;gap:1.5vmin;margin-top:1vmin}
+  .res[hidden]{display:none}
+  .res div{background:#0d0f14;border-radius:1.2vmin;padding:1vmin 2vmin;text-align:center}
+  .res b{display:block;font-size:4vmin}
 </style>
 </head>
 <body>
-<div id="bpm">--</div>
-<div id="unit">beats per minute</div>
-<div id="stats">min -- · avg -- · max --</div>
-<div id="msg"></div>
-<button id="go">Connect heart sensor</button>
-<button id="test" hidden>Breathing test (2 min)</button>
-<div id="exp" hidden>
-  <div id="ball"></div>
-  <div id="cue">Get ready…</div>
-  <div id="delta"></div>
-  <canvas id="chart" width="800" height="200"></canvas>
+<div class="grid">
+  <div class="card" id="now">
+    <div class="lbl">Heart rate</div>
+    <div id="heart">♥</div>
+    <div id="bpm">--</div>
+    <div class="unit">beats per minute</div>
+    <div id="zone">not connected</div>
+    <div id="msg"></div>
+    <div class="row">
+      <button id="go">Connect sensor</button>
+      <button id="test" hidden>Breathing test</button>
+    </div>
+  </div>
+  <div class="card"><div class="lbl">Minimum</div><div class="big" id="min">--</div></div>
+  <div class="card"><div class="lbl">Average</div><div class="big" id="avg">--</div></div>
+  <div class="card"><div class="lbl">Maximum</div><div class="big" id="max">--</div></div>
+  <div class="card wide">
+    <div class="lbl">Last 5 minutes</div>
+    <canvas id="live" width="1200" height="260"></canvas>
+  </div>
+  <div class="card full" id="expcard" hidden>
+    <div id="exp">
+      <div id="ballbox"><div id="ball"></div></div>
+      <div>
+        <div class="lbl">Breathing test · in 4 s, out 8 s · dashed line = your start</div>
+        <div id="cue">Get ready…</div>
+        <div id="delta"></div>
+        <canvas id="chart" width="1400" height="240"></canvas>
+        <div class="res" id="res" hidden>
+          <div><span class="lbl">Start</span><b id="rStart"></b></div>
+          <div><span class="lbl">Lowest</span><b id="rLow" style="color:#34d399"></b></div>
+          <div><span class="lbl">Drop</span><b id="rDrop" style="color:#7dd3fc"></b></div>
+          <div><span class="lbl">Avg breathing</span><b id="rAvg"></b></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
-let vals = [];
-function show(bpm){
-  vals.push(bpm);
-  const el = $('bpm'); el.textContent = bpm;
-  el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
-  const min = Math.min(...vals), max = Math.max(...vals);
-  const avg = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
-  $('stats').textContent = `min ${min} · avg ${avg} · max ${max}`;
+let vals = [];            // all bpm since connect
+let hist = [];            // [ms, bpm], last 5 min
+const ZONES = [[0,60,'Very calm','#1e3a5f'],[60,80,'Resting','#14532d'],[80,100,'Light effort','#713f12'],[100,999,'Active','#7f1d1d']];
+
+function line(c, pts, {xmin, xmax, base, shadeFrom, color='#ff3b5c'}){
+  const g = c.getContext('2d'), W = c.width, H = c.height, P = 40;
+  g.clearRect(0,0,W,H);
+  const ys = pts.map(p=>p[1]).concat(base?[base]:[]);
+  if(!ys.length) return;
+  const lo = Math.floor(Math.min(...ys)-4), hi = Math.ceil(Math.max(...ys)+4);
+  const X = t => P + (t-xmin)/(xmax-xmin)*(W-P-10), Y = v => H-20 - (v-lo)/(hi-lo)*(H-30);
+  g.font = '20px system-ui'; g.fillStyle = '#5b6275'; g.strokeStyle = '#242836'; g.lineWidth = 1;
+  const step = Math.max(2, Math.ceil((hi-lo)/5));
+  for(let v = Math.ceil(lo/step)*step; v <= hi; v += step){ g.beginPath(); g.moveTo(P,Y(v)); g.lineTo(W,Y(v)); g.stroke(); g.fillText(v, 2, Y(v)+6); }
+  if(shadeFrom!=null){ g.fillStyle='rgba(59,130,246,.10)'; g.fillRect(X(shadeFrom),0,W,H-20); }
+  if(base){ g.strokeStyle='#8a90a2'; g.setLineDash([8,8]); g.beginPath(); g.moveTo(P,Y(base)); g.lineTo(W,Y(base)); g.stroke(); g.setLineDash([]); }
+  if(pts.length < 2) return;
+  const grad = g.createLinearGradient(0,0,0,H); grad.addColorStop(0,color+'66'); grad.addColorStop(1,color+'00');
+  g.beginPath(); pts.forEach(([t,v],i)=> i?g.lineTo(X(t),Y(v)):g.moveTo(X(t),Y(v)));
+  g.lineTo(X(pts.at(-1)[0]),H-20); g.lineTo(X(pts[0][0]),H-20); g.closePath(); g.fillStyle=grad; g.fill();
+  g.beginPath(); pts.forEach(([t,v],i)=> i?g.lineTo(X(t),Y(v)):g.moveTo(X(t),Y(v)));
+  g.strokeStyle=color; g.lineWidth=3; g.stroke();
 }
-function parse(dv){
-  const flags = dv.getUint8(0);
-  return (flags & 1) ? dv.getUint16(1, true) : dv.getUint8(1);
-}
+
+let show = bpm => {
+  const now = Date.now();
+  vals.push(bpm); hist.push([now,bpm]); hist = hist.filter(p => now-p[0] < 300000);
+  $('bpm').textContent = bpm;
+  const u = ' <span class="unit">bpm</span>';
+  $('min').innerHTML = Math.min(...vals) + u;
+  $('max').innerHTML = Math.max(...vals) + u;
+  $('avg').innerHTML = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) + u;
+  const z = ZONES.find(z => bpm>=z[0] && bpm<z[1]); $('zone').textContent = z[2]; $('zone').style.background = z[3];
+  const h = $('heart'); h.classList.remove('beat'); void h.offsetWidth; h.classList.add('beat');
+  line($('live'), hist.map(([t,v])=>[(t-now)/1000,v]), {xmin:-300, xmax:0});
+};
+
 async function connect(){
-  if(!navigator.bluetooth){ $('msg').textContent = 'This browser cannot use Bluetooth. Open this page in Chrome on Android.'; return; }
+  if(!navigator.bluetooth){ $('msg').textContent = 'This browser cannot use Bluetooth.'; return; }
   try{
     $('msg').textContent = 'Pick your Polar H10 in the list…';
     const dev = await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}], optionalServices:['battery_service']});
     dev.addEventListener('gattserverdisconnected', () => { $('msg').textContent = 'Disconnected. Tap Connect again.'; $('go').hidden = false; });
     const gatt = await dev.gatt.connect();
-    const hr = await (await gatt.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
-    hr.addEventListener('characteristicvaluechanged', e => show(parse(e.target.value)));
-    await hr.startNotifications();
+    const ch = await (await gatt.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged', e => {
+      const d = e.target.value; show(d.getUint8(0) & 1 ? d.getUint16(1, true) : d.getUint8(1));
+    });
+    await ch.startNotifications();
     let bat = '';
     try{ bat = ' · battery ' + (await (await (await gatt.getPrimaryService('battery_service')).getCharacteristic('battery_level')).readValue()).getUint8(0) + '%'; }catch(_){}
-    $('msg').textContent = 'Connected to ' + (dev.name || 'sensor') + bat;
+    $('msg').textContent = (dev.name || 'Sensor') + bat;
     $('go').hidden = true; $('test').hidden = false;
   }catch(err){ $('msg').textContent = 'Error: ' + err.message; }
 }
 $('go').onclick = connect;
 
 // Breathing test: 20 s baseline, then 2 min of 4 s in / 8 s out
-let series = [];               // [seconds, bpm] during the test
-let t0 = 0, running = false;
-const onBpm = bpm => { if(running) series.push([(Date.now()-t0)/1000, bpm]); };
-const _show = show; show = bpm => { _show(bpm); onBpm(bpm); };
-function draw(base){
-  const c = $('chart'), g = c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
-  if(series.length < 2) return;
-  const ys = series.map(p=>p[1]), lo = Math.min(...ys, base||999)-3, hi = Math.max(...ys, base||0)+3;
-  const X = t => t/140*c.width, Y = v => c.height - (v-lo)/(hi-lo)*c.height;
-  g.fillStyle = 'rgba(59,130,246,.15)'; g.fillRect(X(20),0,c.width,c.height);
-  if(base){ g.strokeStyle='#888'; g.setLineDash([6,6]); g.beginPath(); g.moveTo(0,Y(base)); g.lineTo(c.width,Y(base)); g.stroke(); g.setLineDash([]); }
-  g.strokeStyle='#ff3b5c'; g.lineWidth=3; g.beginPath();
-  series.forEach(([t,v],i)=> i?g.lineTo(X(t),Y(v)):g.moveTo(X(t),Y(v))); g.stroke();
-}
+let series = [], t0 = 0, running = false;
+const _show = show; show = bpm => { _show(bpm); if(running) series.push([(Date.now()-t0)/1000, bpm]); };
 function startTest(){
   series = []; t0 = Date.now(); running = true;
-  $('exp').hidden = false; $('test').hidden = true; $('delta').textContent = '';
+  $('expcard').hidden = false; $('test').hidden = true; $('res').hidden = true; $('delta').textContent = '';
+  $('expcard').scrollIntoView({behavior:'smooth'});
   let base = null;
   const tick = setInterval(() => {
     const t = (Date.now()-t0)/1000;
@@ -100,15 +155,17 @@ function startTest(){
       $('cue').textContent = inhale ? `Breathe in… ${Math.ceil(4-phase)}` : `Breathe out slowly… ${Math.ceil(12-phase)}`;
       $('ball').style.transitionDuration = inhale ? '4s' : '8s';
       $('ball').style.transform = inhale ? 'scale(1.6)' : 'scale(.6)';
-      const now = vals[vals.length-1], d = now - base;
+      const now = vals.at(-1), d = now - base;
       $('delta').textContent = `Start ${base} → now ${now} (${d>0?'+':''}${d})`;
     }
-    draw(base);
+    line($('chart'), series, {xmin:0, xmax:140, base, shadeFrom:20, color:'#3b82f6'});
     if(t >= 140){
       clearInterval(tick); running = false;
-      const after = series.filter(p=>p[0]>=20).map(p=>p[1]);
-      $('cue').textContent = 'Done!';
-      $('delta').textContent = `Start ${base} · lowest ${Math.min(...after)} · average while breathing ${Math.round(after.reduce((a,x)=>a+x,0)/after.length)}`;
+      const after = series.filter(p=>p[0]>=20).map(p=>p[1]), low = Math.min(...after);
+      $('cue').textContent = 'Done!'; $('delta').textContent = '';
+      $('rStart').textContent = base; $('rLow').textContent = low; $('rDrop').textContent = low - base;
+      $('rAvg').textContent = Math.round(after.reduce((a,x)=>a+x,0)/after.length);
+      $('res').hidden = false;
       $('ball').style.transform = 'scale(.6)'; $('test').hidden = false; $('test').textContent = 'Do it again';
     }
   }, 250);
