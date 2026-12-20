@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Breathing Coach</title>
+<style>
+  :root{
+    --size: 46vmin;
+    --inhale: #4dd0e1;
+    --exhale: #8b7cf6;
+  }
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body{ height: 100%; margin: 0; }
+  body{
+    background:
+      radial-gradient(circle at 50% 38%, #111b2e 0%, #080c15 55%, #04060a 100%);
+    color: #e9f2ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3.2vmin;
+    height: 100%;
+    padding: 3vmin;
+  }
+
+  .stage{
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* faint outer halo that follows the circle */
+  .halo{
+    position: absolute;
+    inset: -18%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(77,208,225,.18) 0%, rgba(77,208,225,0) 68%);
+    opacity: 0;
+    transition: opacity 900ms ease;
+    pointer-events: none;
+  }
+  body.running .halo{ opacity: 1; }
+
+  .circle{
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    transform: scale(.55);
+    background:
+      radial-gradient(circle at 34% 28%, rgba(255,255,255,.42) 0%, rgba(255,255,255,.06) 38%, rgba(255,255,255,0) 62%),
+      radial-gradient(circle at 50% 50%, #2ad3e6 0%, #1b7f9c 55%, #12405c 100%);
+    box-shadow:
+      0 0 5vmin rgba(77,208,225,.55),
+      0 0 14vmin rgba(77,208,225,.32),
+      inset 0 0 6vmin rgba(255,255,255,.14);
+    transition-property: transform, box-shadow, background;
+    transition-timing-function: cubic-bezier(.37,0,.63,1);
+    transition-duration: 4000ms;
+    will-change: transform, box-shadow;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .circle.exhale{
+    background:
+      radial-gradient(circle at 34% 28%, rgba(255,255,255,.38) 0%, rgba(255,255,255,.05) 38%, rgba(255,255,255,0) 62%),
+      radial-gradient(circle at 50% 50%, #a08dfb 0%, #5a45b8 55%, #2a1f5c 100%);
+    box-shadow:
+      0 0 5vmin rgba(139,124,246,.5),
+      0 0 14vmin rgba(139,124,246,.28),
+      inset 0 0 6vmin rgba(255,255,255,.12);
+  }
+
+  .label{
+    position: relative;
+    z-index: 2;
+    font-size: clamp(18px, 4.6vmin, 40px);
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    text-shadow: 0 2px 18px rgba(0,0,0,.55);
+    color: #ffffff;
+    text-align: center;
+    line-height: 1.25;
+    opacity: .96;
+  }
+
+  .label .sub{
+    display: block;
+    margin-top: .55em;
+    font-size: .48em;
+    font-weight: 500;
+    letter-spacing: .18em;
+    opacity: .6;
+  }
+
+  .counter{
+    font-size: clamp(14px, 2.6vmin, 24px);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: #9fb3cc;
+    display: flex;
+    align-items: baseline;
+    gap: .7em;
+  }
+  .counter .num{
+    font-size: clamp(22px, 5vmin, 46px);
+    font-weight: 700;
+    letter-spacing: 0;
+    color: #e9f2ff;
+    font-variant-numeric: tabular-nums;
+    min-width: 1.4em;
+    text-align: center;
+  }
+
+  .controls{
+    display: flex;
+    gap: 3vmin;
+    margin-top: .5vmin;
+  }
+
+  button{
+    font: inherit;
+    font-size: clamp(15px, 2.7vmin, 24px);
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #e9f2ff;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 999px;
+    padding: 1.1em 2.6em;
+    min-width: 7em;
+    cursor: pointer;
+    transition: background 180ms ease, border-color 180ms ease, transform 120ms ease, opacity 180ms ease;
+    backdrop-filter: blur(6px);
+  }
+  button:hover:not(:disabled){ background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.3); }
+  button:active:not(:disabled){ transform: scale(.97); }
+  button:disabled{ opacity: .32; cursor: default; }
+
+  #startBtn{
+    background: rgba(77,208,225,.16);
+    border-color: rgba(77,208,225,.5);
+    box-shadow: 0 0 3vmin rgba(77,208,225,.25);
+  }
+  #startBtn:hover:not(:disabled){ background: rgba(77,208,225,.26); }
+
+  #stopBtn{
+    background: rgba(255,255,255,.05);
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="stage">
+      <div class="halo" id="halo"></div>
+      <div class="circle" id="circle">
+        <div class="label" id="label">Ready</div>
+      </div>
+    </div>
+
+    <div class="counter">
+      <span>Cycles</span>
+      <span class="num" id="count">0</span>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Start</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var INHALE_MS = 4000;
+  var EXHALE_MS = 8000;
+  var REST_MS   = 900;   // short settle after exhale before next inhale
+
+  var circle   = document.getElementById('circle');
+  var label    = document.getElementById('label');
+  var countEl  = document.getElementById('count');
+  var startBtn = document.getElementById('startBtn');
+  var stopBtn  = document.getElementById('stopBtn');
+
+  var running = false;
+  var cycles  = 0;
+  var timer   = null;
+
+  function setText(text, sub) {
+    label.innerHTML = text + (sub ? '<span class="sub">' + sub + '</span>' : '');
+  }
+
+  function clearTimer() {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function phaseInhale() {
+    circle.classList.remove('exhale');
+    circle.style.transitionDuration = (INHALE_MS / 1000) + 's';
+    // force the transform change to be seen as a new transition target
+    circle.style.transform = 'scale(1)';
+    setText('Breathe in', '4 seconds');
+    timer = setTimeout(phaseExhale, INHALE_MS);
+  }
+
+  function phaseExhale() {
+    circle.classList.add('exhale');
+    circle.style.transitionDuration = (EXHALE_MS / 1000) + 's';
+    circle.style.transform = 'scale(.55)';
+    setText('Breathe out', '8 seconds');
+    timer = setTimeout(finishCycle, EXHALE_MS);
+  }
+
+  function finishCycle() {
+    cycles += 1;
+    countEl.textContent = cycles;
+    timer = setTimeout(phaseInhale, REST_MS);
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    document.body.classList.add('running');
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    // begin from a small, relaxed state
+    circle.classList.remove('exhale');
+    circle.style.transitionDuration = '0s';
+    circle.style.transform = 'scale(.55)';
+    // reflow so the next transform change animates
+    void circle.offsetWidth;
+    timer = setTimeout(phaseInhale, 60);
+  }
+
+  function stop() {
+    if (!running) return;
+    running = false;
+    clearTimer();
+    document.body.classList.remove('running');
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    circle.classList.remove('exhale');
+    circle.style.transitionDuration = '1.2s';
+    circle.style.transform = 'scale(.55)';
+    setText('Ready', '');
+  }
+
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+
+  // Spacebar toggles
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      if (running) stop(); else start();
+    }
+  });
+
+  // Pause cleanly if the tab is hidden
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && running) stop();
+  });
+})();
+</script>
+</body>
+</html>
