@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heart rate</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       background:#0b0b10;color:#eee;font-family:system-ui,sans-serif;text-align:center}
+  #bpm{font-size:30vmin;font-weight:800;line-height:1;color:#ff3b5c}
+  #unit{font-size:5vmin;opacity:.6;margin-bottom:4vmin}
+  #stats{font-size:4.5vmin;opacity:.85;margin:2vmin}
+  #msg{font-size:3.5vmin;opacity:.7;min-height:5vmin;padding:0 4vw}
+  button{font-size:5vmin;padding:2.5vmin 7vmin;border:0;border-radius:3vmin;background:#ff3b5c;color:#fff;margin-top:4vmin}
+  .beat{animation:b .25s}
+  @keyframes b{50%{transform:scale(1.06)}}
+</style>
+</head>
+<body>
+<div id="bpm">--</div>
+<div id="unit">beats per minute</div>
+<div id="stats">min -- · avg -- · max --</div>
+<div id="msg"></div>
+<button id="go">Connect heart sensor</button>
+<script>
+const $ = id => document.getElementById(id);
+let vals = [];
+function show(bpm){
+  vals.push(bpm);
+  const el = $('bpm'); el.textContent = bpm;
+  el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const avg = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+  $('stats').textContent = `min ${min} · avg ${avg} · max ${max}`;
+}
+function parse(dv){
+  const flags = dv.getUint8(0);
+  return (flags & 1) ? dv.getUint16(1, true) : dv.getUint8(1);
+}
+async function connect(){
+  if(!navigator.bluetooth){ $('msg').textContent = 'This browser cannot use Bluetooth. Open this page in Chrome on Android.'; return; }
+  try{
+    $('msg').textContent = 'Pick your Polar H10 in the list…';
+    const dev = await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}], optionalServices:['battery_service']});
+    dev.addEventListener('gattserverdisconnected', () => { $('msg').textContent = 'Disconnected. Tap Connect again.'; $('go').hidden = false; });
+    const gatt = await dev.gatt.connect();
+    const hr = await (await gatt.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+    hr.addEventListener('characteristicvaluechanged', e => show(parse(e.target.value)));
+    await hr.startNotifications();
+    let bat = '';
+    try{ bat = ' · battery ' + (await (await (await gatt.getPrimaryService('battery_service')).getCharacteristic('battery_level')).readValue()).getUint8(0) + '%'; }catch(_){}
+    $('msg').textContent = 'Connected to ' + (dev.name || 'sensor') + bat;
+    $('go').hidden = true;
+  }catch(err){ $('msg').textContent = 'Error: ' + err.message; }
+}
+$('go').onclick = connect;
+</script>
+</body>
+</html>
