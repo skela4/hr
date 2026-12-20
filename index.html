@@ -12,6 +12,13 @@
   #stats{font-size:4.5vmin;opacity:.85;margin:2vmin}
   #msg{font-size:3.5vmin;opacity:.7;min-height:5vmin;padding:0 4vw}
   button{font-size:5vmin;padding:2.5vmin 7vmin;border:0;border-radius:3vmin;background:#ff3b5c;color:#fff;margin-top:4vmin}
+  #test{background:#3b82f6}
+  #exp{display:flex;flex-direction:column;align-items:center;margin-top:3vmin}
+  #exp[hidden]{display:none}
+  #ball{width:12vmin;height:12vmin;border-radius:50%;background:#3b82f6;transform:scale(.6);transition:transform 4s ease-in-out}
+  #cue{font-size:6vmin;font-weight:700;margin-top:3vmin}
+  #delta{font-size:4.5vmin;margin:1vmin;color:#7dd3fc}
+  #chart{width:90vw;max-width:800px;height:auto;background:#15151d;border-radius:2vmin}
   .beat{animation:b .25s}
   @keyframes b{50%{transform:scale(1.06)}}
 </style>
@@ -22,6 +29,13 @@
 <div id="stats">min -- · avg -- · max --</div>
 <div id="msg"></div>
 <button id="go">Connect heart sensor</button>
+<button id="test" hidden>Breathing test (2 min)</button>
+<div id="exp" hidden>
+  <div id="ball"></div>
+  <div id="cue">Get ready…</div>
+  <div id="delta"></div>
+  <canvas id="chart" width="800" height="200"></canvas>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 let vals = [];
@@ -50,10 +64,56 @@ async function connect(){
     let bat = '';
     try{ bat = ' · battery ' + (await (await (await gatt.getPrimaryService('battery_service')).getCharacteristic('battery_level')).readValue()).getUint8(0) + '%'; }catch(_){}
     $('msg').textContent = 'Connected to ' + (dev.name || 'sensor') + bat;
-    $('go').hidden = true;
+    $('go').hidden = true; $('test').hidden = false;
   }catch(err){ $('msg').textContent = 'Error: ' + err.message; }
 }
 $('go').onclick = connect;
+
+// Breathing test: 20 s baseline, then 2 min of 4 s in / 8 s out
+let series = [];               // [seconds, bpm] during the test
+let t0 = 0, running = false;
+const onBpm = bpm => { if(running) series.push([(Date.now()-t0)/1000, bpm]); };
+const _show = show; show = bpm => { _show(bpm); onBpm(bpm); };
+function draw(base){
+  const c = $('chart'), g = c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+  if(series.length < 2) return;
+  const ys = series.map(p=>p[1]), lo = Math.min(...ys, base||999)-3, hi = Math.max(...ys, base||0)+3;
+  const X = t => t/140*c.width, Y = v => c.height - (v-lo)/(hi-lo)*c.height;
+  g.fillStyle = 'rgba(59,130,246,.15)'; g.fillRect(X(20),0,c.width,c.height);
+  if(base){ g.strokeStyle='#888'; g.setLineDash([6,6]); g.beginPath(); g.moveTo(0,Y(base)); g.lineTo(c.width,Y(base)); g.stroke(); g.setLineDash([]); }
+  g.strokeStyle='#ff3b5c'; g.lineWidth=3; g.beginPath();
+  series.forEach(([t,v],i)=> i?g.lineTo(X(t),Y(v)):g.moveTo(X(t),Y(v))); g.stroke();
+}
+function startTest(){
+  series = []; t0 = Date.now(); running = true;
+  $('exp').hidden = false; $('test').hidden = true; $('delta').textContent = '';
+  let base = null;
+  const tick = setInterval(() => {
+    const t = (Date.now()-t0)/1000;
+    if(t < 20){ $('cue').textContent = `Sit still, breathe normally… ${Math.ceil(20-t)}`; }
+    else {
+      if(base === null){
+        const b = series.filter(p=>p[0]<20).map(p=>p[1]);
+        base = Math.round(b.reduce((a,x)=>a+x,0)/Math.max(b.length,1));
+      }
+      const phase = (t-20) % 12, inhale = phase < 4;
+      $('cue').textContent = inhale ? `Breathe in… ${Math.ceil(4-phase)}` : `Breathe out slowly… ${Math.ceil(12-phase)}`;
+      $('ball').style.transitionDuration = inhale ? '4s' : '8s';
+      $('ball').style.transform = inhale ? 'scale(1.6)' : 'scale(.6)';
+      const now = vals[vals.length-1], d = now - base;
+      $('delta').textContent = `Start ${base} → now ${now} (${d>0?'+':''}${d})`;
+    }
+    draw(base);
+    if(t >= 140){
+      clearInterval(tick); running = false;
+      const after = series.filter(p=>p[0]>=20).map(p=>p[1]);
+      $('cue').textContent = 'Done!';
+      $('delta').textContent = `Start ${base} · lowest ${Math.min(...after)} · average while breathing ${Math.round(after.reduce((a,x)=>a+x,0)/after.length)}`;
+      $('ball').style.transform = 'scale(.6)'; $('test').hidden = false; $('test').textContent = 'Do it again';
+    }
+  }, 250);
+}
+$('test').onclick = startTest;
 </script>
 </body>
 </html>
